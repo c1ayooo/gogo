@@ -9,6 +9,7 @@ import (
 
 	"github.com/chainreactors/gogo/v2/pkg"
 	"github.com/chainreactors/logs"
+	"github.com/chainreactors/utils"
 	"github.com/chainreactors/utils/parsers"
 	"github.com/jessevdk/go-flags"
 )
@@ -33,6 +34,10 @@ func RunWithArgs(ctx context.Context, args []string, opts RunOptions) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// A --port-config file overrides the table for this call only: keep the
+	// library-level presets and put them back when the call ends.
+	libraryPorts := utils.PrePort
+	defer func() { utils.PrePort = libraryPorts }()
 	var runner Runner
 
 	output := opts.Output

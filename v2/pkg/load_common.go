@@ -76,6 +76,7 @@ func LoadPortConfig(portConfig string) error {
 		if err != nil {
 			return err
 		}
+		ports = mergeInstancePortPresets(ports)
 	} else {
 		content, err := LoadResource(portConfig)
 		if err != nil {
@@ -121,6 +122,7 @@ func LoadWorkFlow() (WorkflowMap, error) {
 	if err != nil {
 		return nil, fmt.Errorf("workflow load FAIL, %s", err.Error())
 	}
+	workflows = appendInstanceWorkflows(workflows)
 
 	// 设置默认参数
 	for _, w := range workflows {

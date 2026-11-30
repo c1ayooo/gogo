@@ -53,16 +53,20 @@ run `go mod tidy` there, and rebuild both repositories.
 
 ### Registered upstream files by exact path
 
-None. The maintained branch adds no hooks to upstream files; it carries only
-fork-owned new files.
-
 | Upstream file | Patch | Budget | Reason | Test | Rollback |
 | --- | --- | --- | --- | --- | --- |
-| — | — | — | — | — | — |
+| `v2/pkg/load_common.go` | `LoadPortConfig` merges the instance port presets over the bytes it parsed; `LoadWorkFlow` appends the instance workflows before the defaults | 2 added lines | the port table and the workflows are per-call data built from the resource bytes, so a hot entry could not be expressed; the merge/append logic lives in the fork-owned files | `go test github.com/chainreactors/gogo/v2/pkg` (cyber-harness lane) plus the engine's `tools/scan/engine` proof tests | delete the two lines |
+| `v2/core/run_with_args.go` | a `--port-config` file overrides the table for the call only: the library-level `utils.PrePort` is captured before `Prepare` and put back when the call ends | 5 added lines (3 code + import + comment) | upstream `LoadPortConfig(file)` writes the process global `utils.PrePort` and never restores it, so one call's file leaked into every later call | `go test github.com/chainreactors/gogo/v2/core` (cyber-harness lane), `TestPortConfigFileIsPerCall` | delete the capture/defer and the import |
 
 ### Local patches
 
-None.
+- **Port presets and workflows have instance layers (2026-12-01, 4zrcin ticket
+  37-10).** With no instance layer installed, `LoadPortConfig` and
+  `LoadWorkFlow` behave as before. With one, the built-in presets are
+  snapshotted and the instance entries replace same-name built-ins (ports and
+  tags) or are appended; workflows are only appended, so a same-name instance
+  workflow widens the list as upstream does for two built-ins of one name.
+  `--port-config <file>` replaces the table for that call only.
 
 ### Fork-owned files
 
@@ -70,6 +74,16 @@ None.
   typed runtime interfaces (add / remove / replace / reload for each resource
   kind) land here in later tickets. They are fork-owned files, not edits to
   upstream files.
+- `v2/pkg/additions_ports.go` — the port-preset instance layer:
+  `SetInstancePortPresets` / `AddInstancePortPreset` /
+  `RemoveInstancePortPreset` / `InstancePortPresets`, and
+  `mergeInstancePortPresets`, which the loader calls with the parsed built-ins.
+  The name is the preset name (`top1`, `web`, ...), matched case-insensitively.
+- `v2/pkg/additions_workflow.go` — the workflow instance layer:
+  `SetInstanceWorkflows` / `AddInstanceWorkflow` / `RemoveInstanceWorkflows` /
+  `InstanceWorkflows`, and `appendInstanceWorkflows`, which the loader calls
+  before the defaults are filled in. The identity is the lower-cased name; a
+  same name widens the list.
 
 ## Tests
 
