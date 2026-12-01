@@ -108,7 +108,9 @@ func mergedExtractsLocked() []*parsers.Extractor {
 func rebuildExtractIndexes(extracts []*parsers.Extractor) {
 	ExtractRegexps = make(map[string][]*parsers.Extractor)
 	for _, extract := range extracts {
-		extract.Compile()
+		if err := compileExtract(extract); err != nil {
+			continue
+		}
 
 		ExtractRegexps[extract.Name] = []*parsers.Extractor{extract}
 		for _, tag := range extract.Tags {
