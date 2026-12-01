@@ -55,8 +55,8 @@ run `go mod tidy` there, and rebuild both repositories.
 
 | Upstream file | Patch | Budget | Reason | Test | Rollback |
 | --- | --- | --- | --- | --- | --- |
-| `v2/pkg/load_common.go` | `LoadPortConfig` merges the instance port presets over the bytes it parsed; `LoadWorkFlow` appends the instance workflows before the defaults | 2 added lines | the port table and the workflows are per-call data built from the resource bytes, so a hot entry could not be expressed; the merge/append logic lives in the fork-owned files | `go test github.com/chainreactors/gogo/v2/pkg` (cyber-harness lane) plus the engine's `tools/scan/engine` proof tests | delete the two lines |
-| `v2/core/run_with_args.go` | a `--port-config` file overrides the table for the call only: the library-level `utils.PrePort` is captured before `Prepare` and put back when the call ends | 5 added lines (3 code + import + comment) | upstream `LoadPortConfig(file)` writes the process global `utils.PrePort` and never restores it, so one call's file leaked into every later call | `go test github.com/chainreactors/gogo/v2/core` (cyber-harness lane), `TestPortConfigFileIsPerCall` | delete the capture/defer and the import |
+| `v2/pkg/load_common.go` | `LoadPortConfig` merges the instance port presets over the bytes it parsed; `LoadWorkFlow` appends the instance workflows before the defaults; `LoadExtractor` merges the instance extract presets over the bytes it parsed and rebuilds the name/tag index from the merged list | 4 added lines | the port table, the workflows and the extract presets are per-call data built from the resource bytes, so a hot entry could not be expressed; the merge/append/index logic lives in the fork-owned files | `go test github.com/chainreactors/gogo/v2/pkg` (cyber-harness lane) plus the engine's `tools/scan/engine` proof tests | delete the four lines |
+| `v2/core/run_with_args.go` | a `--port-config` file overrides the table for the call only: the library-level `utils.PrePort` is captured before `Prepare` and put back when the call ends; the `--extract` selection (`pkg.Extractors`) starts and ends each call empty, so a literal regexp or preset name does not outlive its call | 9 added lines (7 code + import + comment) | upstream `LoadPortConfig(file)` writes the process global `utils.PrePort` and never restores it, so one call's file leaked into every later call; `Runner.Init` only adds to `pkg.Extractors`, so one call's `--extract` value kept extracting in later calls | `go test github.com/chainreactors/gogo/v2/core` (cyber-harness lane), `TestPortConfigFileIsPerCall`; engine `tools/scan/engine` `TestExtractSelectionDoesNotOutliveTheCall` | delete the two capture/reset blocks and the import |
 
 ### Local patches
 
@@ -67,6 +67,18 @@ run `go mod tidy` there, and rebuild both repositories.
   tags) or are appended; workflows are only appended, so a same-name instance
   workflow widens the list as upstream does for two built-ins of one name.
   `--port-config <file>` replaces the table for that call only.
+
+- **Extract presets are auto-loaded and have an instance layer (2026-12-01,
+  4zrcin ticket 37-11b).** Upstream loads the presets only when a run passes
+  `-P extract`; the sdk path never does, so `--extract <preset name>` compiled
+  the name as a regexp. The engine set now calls the pure-addition
+  `LoadExtractors` (4zgears `gogo/additions.go`) once after the engine is
+  built; `-P extract` still reloads on demand. With no instance layer,
+  `LoadExtractor` behaves as before. With one, the built-ins are snapshotted
+  and the instance entries replace same-name built-ins or are appended, and
+  the name/tag lookup index is rebuilt from the merged list. `--extract`
+  values stay a per-call selection (`pkg.Extractors`), emptied at the start
+  and end of every call.
 
 ### Fork-owned files
 
@@ -84,6 +96,14 @@ run `go mod tidy` there, and rebuild both repositories.
   `InstanceWorkflows`, and `appendInstanceWorkflows`, which the loader calls
   before the defaults are filled in. The identity is the lower-cased name; a
   same name widens the list.
+- `v2/pkg/additions_extract.go` — the extract-preset instance layer:
+  `SetInstanceExtracts` / `AddInstanceExtract` / `RemoveInstanceExtract` /
+  `InstanceExtracts`, and `mergeInstanceExtracts` / `rebuildExtractIndexes`,
+  which `LoadExtractor` calls with the parsed built-ins. The identity is the
+  trimmed `name` (as in `extract.yaml`); a same-name instance entry replaces
+  the built-in, a new name is appended, and removal puts the built-in back.
+  Tags are indexed exactly as written. A pattern that does not compile is
+  refused as an error instead of panicking.
 
 ## Tests
 

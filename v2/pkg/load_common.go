@@ -100,18 +100,8 @@ func LoadExtractor() error {
 		return err
 	}
 
-	for _, extract := range Extractor {
-		extract.Compile()
-
-		ExtractRegexps[extract.Name] = []*parsers.Extractor{extract}
-		for _, tag := range extract.Tags {
-			if _, ok := ExtractRegexps[tag]; !ok {
-				ExtractRegexps[tag] = []*parsers.Extractor{extract}
-			} else {
-				ExtractRegexps[tag] = append(ExtractRegexps[tag], extract)
-			}
-		}
-	}
+	Extractor = mergeInstanceExtracts(Extractor)
+	rebuildExtractIndexes(Extractor)
 	return nil
 }
 

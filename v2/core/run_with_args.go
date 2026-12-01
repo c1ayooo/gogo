@@ -38,6 +38,10 @@ func RunWithArgs(ctx context.Context, args []string, opts RunOptions) error {
 	// library-level presets and put them back when the call ends.
 	libraryPorts := utils.PrePort
 	defer func() { utils.PrePort = libraryPorts }()
+	// --extract selections are per call: start empty and leave the table empty
+	// so a literal regexp from one call cannot extract in the next.
+	pkg.Extractors = make(parsers.Extractors)
+	defer func() { pkg.Extractors = make(parsers.Extractors) }()
 	var runner Runner
 
 	output := opts.Output
